@@ -31,19 +31,23 @@ export function LobbyView({
   onToggleMusic,
   onToggleSfx
 }: LobbyViewProps) {
-  const [copied, setCopied] = useState(false);
+  const [copiedMode, setCopiedMode] = useState<'code' | 'link' | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const self = room.players.find((p) => p.userId === room.selfUserId);
   const isHost = Boolean(self?.isHost);
 
-  const copyCode = async () => {
+  const copyInvite = async (mode: 'code' | 'link') => {
     soundEngine.play('click');
+    const text =
+      mode === 'link'
+        ? `${window.location.origin}/?room=${room.code}`
+        : room.code;
     try {
-      await navigator.clipboard.writeText(room.code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      await navigator.clipboard.writeText(text);
+      setCopiedMode(mode);
+      setTimeout(() => setCopiedMode(null), 1800);
     } catch {
-      setCopied(false);
+      setCopiedMode(null);
     }
   };
 
@@ -70,17 +74,27 @@ export function LobbyView({
             ← LEAVE
           </button>
 
-          <button
-            type="button"
-            onClick={copyCode}
-            className="flex items-center gap-2 px-3 py-1 bg-[#090f1e] border-2 border-gold text-gold font-pixel text-[11px] tracking-widest"
-            title="Tap to copy lobby code"
-          >
-            <span>{room.code}</span>
-            <span className="font-retro text-sm text-emerald-300 tracking-normal">
-              {copied ? 'COPIED!' : 'COPY'}
-            </span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => copyInvite('code')}
+              className="flex items-center gap-1.5 px-2.5 py-1 bg-[#090f1e] border-2 border-gold text-gold font-pixel text-[10px] tracking-widest"
+              title="Tap to copy lobby code"
+            >
+              <span>{room.code}</span>
+              <span className="font-retro text-xs text-emerald-300 tracking-normal">
+                {copiedMode === 'code' ? 'OK!' : 'CODE'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => copyInvite('link')}
+              className="pixel-btn px-2 py-1 bg-emerald-700 text-white font-pixel text-[8px]"
+              title="Copy direct join link for friends"
+            >
+              {copiedMode === 'link' ? 'LINKED!' : 'SHARE'}
+            </button>
+          </div>
 
           <div className="flex gap-1">
             <button
@@ -197,7 +211,7 @@ export function LobbyView({
               </span>
             </div>
             {isHost && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {START_PRESETS.map((amt) => (
                   <button
                     key={amt}
@@ -217,20 +231,32 @@ export function LobbyView({
                     €{amt}
                   </button>
                 ))}
-                <input
-                  type="number"
-                  min={100}
-                  max={10000}
-                  step={50}
-                  value={room.settings.startingMoney}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (Number.isFinite(val) && val >= 100) {
-                      onUpdateSettings({ startingMoney: val });
-                    }
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('click');
+                    onUpdateSettings({
+                      startingMoney: Math.max(100, room.settings.startingMoney - 50)
+                    });
                   }}
-                  className="w-24 px-2 py-0.5 bg-[#090f1d] border-2 border-slate-600 font-retro text-base text-emerald-300"
-                />
+                  className="px-2 py-1 bg-slate-800 border-2 border-slate-600 font-pixel text-[9px] text-slate-200"
+                >
+                  -50
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('click');
+                    const nextStart = Math.min(10000, room.settings.startingMoney + 50);
+                    onUpdateSettings({
+                      startingMoney: nextStart,
+                      winTarget: Math.max(room.settings.winTarget, nextStart + 100)
+                    });
+                  }}
+                  className="px-2 py-1 bg-slate-800 border-2 border-slate-600 font-pixel text-[9px] text-emerald-300"
+                >
+                  +50
+                </button>
               </div>
             )}
           </div>
@@ -244,7 +270,7 @@ export function LobbyView({
               </span>
             </div>
             {isHost && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {TARGET_PRESETS.filter((t) => t > room.settings.startingMoney).map((amt) => (
                   <button
                     key={amt}
@@ -262,20 +288,33 @@ export function LobbyView({
                     €{amt}
                   </button>
                 ))}
-                <input
-                  type="number"
-                  min={room.settings.startingMoney + 100}
-                  max={100000}
-                  step={100}
-                  value={room.settings.winTarget}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (Number.isFinite(val) && val >= room.settings.startingMoney + 100) {
-                      onUpdateSettings({ winTarget: val });
-                    }
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('click');
+                    onUpdateSettings({
+                      winTarget: Math.max(
+                        room.settings.startingMoney + 100,
+                        room.settings.winTarget - 250
+                      )
+                    });
                   }}
-                  className="w-24 px-2 py-0.5 bg-[#090f1d] border-2 border-slate-600 font-retro text-base text-gold"
-                />
+                  className="px-2 py-1 bg-slate-800 border-2 border-slate-600 font-pixel text-[9px] text-slate-200"
+                >
+                  -250
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('click');
+                    onUpdateSettings({
+                      winTarget: Math.min(100000, room.settings.winTarget + 250)
+                    });
+                  }}
+                  className="px-2 py-1 bg-slate-800 border-2 border-slate-600 font-pixel text-[9px] text-gold"
+                >
+                  +250
+                </button>
               </div>
             )}
           </div>

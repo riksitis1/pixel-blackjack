@@ -125,9 +125,11 @@ export function TableView({
 }: TableViewProps) {
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [tableShakeKey, setTableShakeKey] = useState(0);
+  const [confettiKey, setConfettiKey] = useState(0);
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 250);
+    const id = window.setInterval(() => setNowMs(Date.now()), 200);
     return () => clearInterval(id);
   }, []);
 
@@ -135,6 +137,16 @@ export function TableView({
     () => room.players.find((p) => p.userId === room.selfUserId),
     [room.players, room.selfUserId]
   );
+
+  // Trigger tactile screen shake on heavy loss or celebratory confetti on big win/blackjack
+  useEffect(() => {
+    if (!self) return;
+    if (self.mood === 'loss_heavy') {
+      setTableShakeKey((k) => k + 1);
+    } else if (self.mood === 'cheer_jump') {
+      setConfettiKey((k) => k + 1);
+    }
+  }, [self?.mood, room.roundId]);
 
   // Rotate other players relative to your own seat so YOU are always centered at the bottom.
   const friends = useMemo(() => {
@@ -157,6 +169,12 @@ export function TableView({
   const timerSec = room.phaseDeadlineMs
     ? Math.max(0, Math.ceil((room.phaseDeadlineMs - nowMs) / 1000))
     : null;
+  const phaseDurationSec =
+    room.phase === 'BETTING' ? room.settings.bettingTimeoutSec : room.settings.turnTimeoutSec;
+  const timerPct =
+    room.phaseDeadlineMs && phaseDurationSec > 0
+      ? Math.min(100, Math.max(0, ((room.phaseDeadlineMs - nowMs) / (phaseDurationSec * 1000)) * 100))
+      : 0;
 
   const effectsByUser = useMemo(() => {
     const map: Record<string, FloatingEffect[]> = {};
@@ -236,7 +254,28 @@ export function TableView({
         </header>
 
         {/* Casino Felt Table Arena */}
-        <main className="flex-1 min-h-0 mx-1.5 my-1 relative casino-felt wood-rail rounded-t-[20px] rounded-b-[42px] flex flex-col justify-between p-2 overflow-hidden">
+        <main
+          key={tableShakeKey > 0 ? `shake-${tableShakeKey}` : 'table'}
+          className={`flex-1 min-h-0 mx-1.5 my-1 relative casino-felt wood-rail rounded-t-[20px] rounded-b-[42px] flex flex-col justify-between p-2 overflow-hidden ${
+            tableShakeKey > 0 && self?.mood === 'loss_heavy' ? 'anim-table-shake' : ''
+          }`}
+        >
+          {/* Celebratory Pixel Confetti Burst on Big Wins / Blackjack */}
+          {confettiKey > 0 && self?.mood === 'cheer_jump' && (
+            <div key={confettiKey} className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+              {[8, 18, 28, 38, 48, 58, 68, 78, 88].map((leftPct, idx) => (
+                <div
+                  key={idx}
+                  className="anim-confetti absolute top-0 w-2.5 h-2.5"
+                  style={{
+                    left: `${leftPct}%`,
+                    animationDelay: `${(idx % 4) * 90}ms`,
+                    backgroundColor: ['#facc15', '#4ade80', '#38bdf8', '#f43f5e'][idx % 4]
+                  }}
+                />
+              ))}
+            </div>
+          )}
           {/* Decorative Stenciled Table Arc */}
           <div className="pointer-events-none absolute inset-x-4 top-[42%] -translate-y-1/2 flex flex-col items-center opacity-20">
             <div className="w-[82%] h-16 border-b-2 border-dashed border-gold rounded-b-[100%]" />
@@ -348,6 +387,11 @@ export function TableView({
                           👁 €{activeReveal.balance}
                         </div>
                       )}
+
+                      {/* Subtle tap-to-interact affordance */}
+                      <span className="absolute top-1 right-1 px-1 bg-black/50 text-[8px] font-pixel text-gold/80 rounded-sm">
+                        €
+                      </span>
 
                       <div className="flex items-center gap-1">
                         <PlayerSprite avatar={friend.avatar} mood={friend.mood} size={42} />
@@ -501,13 +545,25 @@ export function TableView({
           {/* BETTING CONTROLS */}
           {room.phase === 'BETTING' && self && !self.isSpectating && !self.betLocked ? (
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-pixel text-[9px] text-gold">
-                  PLACE YOUR BET {timerSec !== null ? `(${timerSec}s)` : ''}
-                </span>
-                <span className="font-retro text-base text-slate-300">
-                  Tap a friend&apos;s character to gift € or ask balance
-                </span>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-pixel text-[9px] text-gold">
+                    PLACE YOUR BET {timerSec !== null ? `(${timerSec}s)` : ''}
+                  </span>
+                  <span className="font-retro text-base text-slate-300">
+                    Tap any friend to gift € or ask balance
+                  </span>
+                </div>
+                {timerSec !== null && (
+                  <div className="w-full h-1 bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-200 ${
+                        timerSec <= 5 ? 'bg-red-500' : timerSec <= 10 ? 'bg-amber-400' : 'bg-emerald-400'
+                      }`}
+                      style={{ width: `${timerPct}%` }}
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-7 gap-1">
@@ -567,18 +623,30 @@ export function TableView({
           ) : isMyTurn && myActiveHand ? (
             /* PLAYER TURN ACTION CONTROLS */
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-pixel text-[9px] text-gold">
-                  YOUR TURN {self && self.hands.length > 1 ? `(HAND ${activeHandIndex + 1})` : ''}
-                </span>
-                {timerSec !== null && (
-                  <span
-                    className={`font-pixel text-[10px] ${
-                      timerSec <= 6 ? 'text-red-400' : 'text-amber-300'
-                    }`}
-                  >
-                    {timerSec}s
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-pixel text-[9px] text-gold">
+                    YOUR TURN {self && self.hands.length > 1 ? `(HAND ${activeHandIndex + 1})` : ''}
                   </span>
+                  {timerSec !== null && (
+                    <span
+                      className={`font-pixel text-[10px] ${
+                        timerSec <= 6 ? 'text-red-400' : 'text-amber-300'
+                      }`}
+                    >
+                      {timerSec}s
+                    </span>
+                  )}
+                </div>
+                {timerSec !== null && (
+                  <div className="w-full h-1 bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-200 ${
+                        timerSec <= 6 ? 'bg-red-500' : 'bg-gold'
+                      }`}
+                      style={{ width: `${timerPct}%` }}
+                    />
+                  </div>
                 )}
               </div>
 

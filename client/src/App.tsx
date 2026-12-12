@@ -29,6 +29,11 @@ interface ToastItem {
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
+  const [connected, setConnected] = useState(() => socket.connected);
+  const [pendingInviteCode, setPendingInviteCode] = useState<string | null>(() => {
+    const code = new URLSearchParams(window.location.search).get('room');
+    return code ? code.trim().toUpperCase().slice(0, 6) : null;
+  });
   const [lobbies, setLobbies] = useState<LobbySummary[]>([]);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [effects, setEffects] = useState<FloatingEffect[]>([]);
@@ -81,12 +86,17 @@ export default function App() {
     }
 
     const onReconnect = () => {
+      setConnected(true);
       const savedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
       if (savedToken) {
         socket.emit('auth:resume', { token: savedToken }, (res) => {
           if (res.ok && res.data) setUser(res.data);
         });
       }
+    };
+
+    const onDisconnect = () => {
+      setConnected(false);
     };
 
     const onRoomState = (snapshot: RoomSnapshot) => {
@@ -137,6 +147,7 @@ export default function App() {
     };
 
     socket.on('connect', onReconnect);
+    socket.on('disconnect', onDisconnect);
     socket.on('room:state', onRoomState);
     socket.on('room:kicked', onKicked);
     socket.on('room:effect', onEffect);
@@ -147,6 +158,7 @@ export default function App() {
 
     return () => {
       socket.off('connect', onReconnect);
+      socket.off('disconnect', onDisconnect);
       socket.off('room:state', onRoomState);
       socket.off('room:kicked', onKicked);
       socket.off('room:effect', onEffect);
@@ -218,6 +230,17 @@ export default function App() {
       }),
     []
   );
+
+  // Auto-join invited ?room=CODE once authenticated
+  useEffect(() => {
+    if (!user || room || !pendingInviteCode) return;
+    const code = pendingInviteCode;
+    setPendingInviteCode(null);
+    window.history.replaceState({}, '', window.location.pathname);
+    void joinLobby(code).then((err) => {
+      if (err) pushToast(err, 'warn');
+    });
+  }, [user, room, pendingInviteCode, joinLobby, pushToast]);
 
   const leaveLobby = useCallback(() => {
     socket.emit('lobby:leave', () => {
@@ -328,6 +351,12 @@ export default function App() {
 
   return (
     <>
+      {!connected && !bootstrapping && (
+        <div className="fixed top-2 left-1/2 -translate-x-1/2 z-50 px-3 py-1 bg-amber-950/95 border-2 border-amber-400 font-pixel text-[9px] text-amber-200 shadow-lg">
+          RECONNECTING...
+        </div>
+      )}
+
       {!user ? (
         <AuthView onLogin={handleLogin} />
       ) : !room ? (
