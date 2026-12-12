@@ -61,46 +61,46 @@ export function HomeView({
   };
 
   return (
-    <div className="h-[100dvh] w-full flex flex-col items-center bg-[radial-gradient(ellipse_at_top,#172540_0%,#090e1a_75%)] p-3 sm:p-5 overflow-y-auto">
+    <div className="h-[100dvh] w-full flex flex-col items-center casino-bg p-3.5 sm:p-5 overflow-y-auto">
       <div className="w-full max-w-[460px] flex flex-col gap-3.5 my-auto">
         {/* Player Header */}
         <div className="pixel-panel p-3.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <div className="bg-[#0a1122] border-2 border-gold/60 p-1">
-              <PlayerSprite avatar={user.avatar} mood="idle" size={44} />
+            <div className="w-12 h-12 rounded-full bg-slate-900 border-2 border-amber-400/60 flex items-center justify-center overflow-hidden">
+              <PlayerSprite avatar={user.avatar} mood="idle" size={46} />
             </div>
             <div>
-              <div className="font-pixel text-[11px] text-gold">{user.username}</div>
-              <div className="font-retro text-base text-emerald-300">Ready to deal</div>
+              <div className="font-bold text-base text-amber-200 leading-tight">{user.username}</div>
+              <div className="text-xs font-medium text-emerald-400">VIP Lounge Ready</div>
             </div>
           </div>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={onToggleMusic}
-              className={`pixel-btn px-2.5 py-1.5 font-pixel text-[9px] ${
-                musicOn ? 'bg-indigo-700 text-white' : 'bg-slate-800 text-slate-400'
+              className={`pixel-btn px-2.5 py-1.5 text-xs font-bold ${
+                musicOn ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'
               }`}
-              title="Toggle Music"
+              title="Toggle Background Music"
             >
-              {musicOn ? '♪ ON' : '♪ OFF'}
+              {musicOn ? '♪ On' : '♪ Off'}
             </button>
             <button
               type="button"
               onClick={onToggleSfx}
-              className={`pixel-btn px-2.5 py-1.5 font-pixel text-[9px] ${
-                sfxOn ? 'bg-teal-700 text-white' : 'bg-slate-800 text-slate-400'
+              className={`pixel-btn px-2.5 py-1.5 text-xs font-bold ${
+                sfxOn ? 'bg-teal-600 text-white' : 'bg-slate-800 text-slate-400'
               }`}
               title="Toggle SFX"
             >
-              {sfxOn ? 'SFX' : 'MUTE'}
+              {sfxOn ? '🔊' : '🔇'}
             </button>
             <button
               type="button"
               onClick={onLogout}
-              className="pixel-btn px-2.5 py-1.5 bg-slate-800 text-red-300 font-pixel text-[9px]"
+              className="pixel-btn px-2.5 py-1.5 bg-slate-800 text-red-300 text-xs font-bold"
             >
-              OUT
+              Out
             </button>
           </div>
         </div>
@@ -111,15 +111,15 @@ export function HomeView({
             type="button"
             disabled={busy}
             onClick={handleCreate}
-            className="pixel-btn w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 font-pixel text-xs text-white"
+            className="pixel-btn w-full py-3.5 bg-gradient-to-b from-emerald-500 to-emerald-700 font-extrabold text-sm uppercase tracking-wider text-white"
           >
-            + CREATE NEW LOBBY
+            + Create Private Table
           </button>
 
-          <div className="flex items-center gap-2 text-slate-400 font-pixel text-[8px]">
-            <div className="h-[2px] flex-1 bg-slate-700" />
-            OR JOIN FRIEND&apos;S CODE
-            <div className="h-[2px] flex-1 bg-slate-700" />
+          <div className="flex items-center gap-2.5 text-slate-400 text-[11px] font-bold uppercase tracking-wider">
+            <div className="h-[1px] flex-1 bg-slate-700/80" />
+            Or Join by Code
+            <div className="h-[1px] flex-1 bg-slate-700/80" />
           </div>
 
           <div className="flex gap-2">
@@ -129,20 +129,20 @@ export function HomeView({
               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
               maxLength={6}
               placeholder="ROOM CODE"
-              className="flex-1 px-3 py-2.5 bg-[#090f1d] border-2 border-slate-600 focus:border-gold outline-none font-pixel text-xs tracking-widest text-gold uppercase placeholder:text-slate-600"
+              className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-amber-400 outline-none font-bold text-sm tracking-[0.22em] text-amber-300 uppercase placeholder:text-slate-600"
             />
             <button
               type="button"
               disabled={busy}
               onClick={() => handleJoin(joinCode)}
-              className="pixel-btn px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-pixel text-[10px]"
+              className="pixel-btn px-5 py-2.5 bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-extrabold text-sm uppercase"
             >
-              JOIN
+              Join
             </button>
           </div>
 
           {error && (
-            <div className="p-2 bg-red-950 border-2 border-red-500 font-retro text-lg text-red-200">
+            <div className="p-2.5 rounded-xl bg-red-950/90 border border-red-500/70 text-sm text-red-200">
               {error}
             </div>
           )}
@@ -150,59 +150,63 @@ export function HomeView({
 
         {/* Live Lobbies Browser */}
         <div className="pixel-panel p-4">
-          <div className="flex items-center justify-between mb-2.5">
-            <h2 className="font-pixel text-[10px] text-slate-200">OPEN TABLES</h2>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+              Open Tables
+            </h2>
             <button
               type="button"
               onClick={() => {
                 soundEngine.play('click');
                 onRefreshLobbies();
               }}
-              className="font-retro text-base text-cyan-300 hover:underline"
+              className="text-xs font-semibold text-amber-300 hover:underline"
             >
               ↻ Refresh
             </button>
           </div>
 
           {lobbies.length === 0 ? (
-            <div className="py-5 text-center font-retro text-lg text-slate-400 border-2 border-dashed border-slate-700">
-              No active tables yet. Create one &amp; invite your friends!
+            <div className="py-6 text-center text-sm text-slate-400 rounded-xl border border-dashed border-slate-700/80">
+              No active tables yet. Create one &amp; share the link with your friends!
             </div>
           ) : (
             <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
               {lobbies.map((room) => (
                 <div
                   key={room.code}
-                  className="flex items-center justify-between gap-2 p-2.5 bg-[#0b1224] border-2 border-slate-700"
+                  className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-900/80 border border-slate-700/70"
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-pixel text-[10px] text-gold">{room.code}</span>
+                      <span className="font-bold text-sm tracking-widest text-amber-300">
+                        {room.code}
+                      </span>
                       <span
-                        className={`px-1.5 py-0.5 text-[10px] font-retro ${
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                           room.phase === 'LOBBY'
-                            ? 'bg-emerald-900 text-emerald-300'
-                            : 'bg-amber-900 text-amber-200'
+                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/40'
+                            : 'bg-amber-950 text-amber-300 border border-amber-500/40'
                         }`}
                       >
-                        {room.phase === 'LOBBY' ? 'WAITING' : 'IN GAME'}
+                        {room.phase === 'LOBBY' ? 'Waiting' : 'In Game'}
                       </span>
                     </div>
-                    <div className="font-retro text-base text-slate-300">
-                      Host: {room.hostName} • €{room.startingMoney} → €{room.winTarget}
+                    <div className="text-xs text-slate-400 mt-0.5">
+                      Host: <span className="text-slate-200">{room.hostName}</span> • €{room.startingMoney} → €{room.winTarget}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-retro text-lg text-slate-400">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs font-bold text-slate-400">
                       {room.playerCount}/{room.maxPlayers}
                     </span>
                     <button
                       type="button"
                       disabled={busy || room.playerCount >= room.maxPlayers}
                       onClick={() => handleJoin(room.code)}
-                      className="pixel-btn px-3 py-1.5 bg-emerald-600 font-pixel text-[9px] text-white"
+                      className="pixel-btn px-3.5 py-1.5 bg-gradient-to-b from-emerald-500 to-emerald-700 text-xs font-bold text-white"
                     >
-                      SIT
+                      Sit
                     </button>
                   </div>
                 </div>

@@ -379,7 +379,7 @@ export default function App() {
 
   if (bootstrapping) {
     return (
-      <div className="h-[100dvh] w-full flex items-center justify-center bg-[#090e1a] font-pixel text-xs text-gold">
+      <div className="h-[100dvh] w-full flex items-center justify-center casino-bg font-display text-lg font-bold tracking-widest text-amber-300">
         SHUFFLING DECK...
       </div>
     );
@@ -388,8 +388,8 @@ export default function App() {
   return (
     <>
       {!connected && !bootstrapping && (
-        <div className="fixed top-2 left-1/2 -translate-x-1/2 z-50 px-3 py-1 bg-amber-950/95 border-2 border-amber-400 font-pixel text-[9px] text-amber-200 shadow-lg">
-          RECONNECTING...
+        <div className="fixed top-2 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1 rounded-full bg-amber-950/95 border border-amber-400/70 text-xs font-bold text-amber-200 shadow-lg backdrop-blur-md">
+          Reconnecting...
         </div>
       )}
 
@@ -453,17 +453,17 @@ export default function App() {
         />
       )}
 
-      {/* Non-intrusive Pixel Toast Stack */}
+      {/* Non-intrusive Glass Toast Stack */}
       <div className="pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-1.5 w-[90%] max-w-[380px]">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`px-3 py-1.5 border-2 font-retro text-lg shadow-lg text-center ${
+            className={`px-4 py-2 rounded-full border text-xs font-bold shadow-xl backdrop-blur-md text-center ${
               t.tone === 'warn'
-                ? 'bg-red-950/95 border-red-400 text-red-100'
+                ? 'bg-red-950/90 border-red-400/70 text-red-100'
                 : t.tone === 'success'
-                  ? 'bg-emerald-950/95 border-emerald-400 text-emerald-100'
-                  : 'bg-slate-900/95 border-gold text-gold-light'
+                  ? 'bg-emerald-950/90 border-emerald-400/70 text-emerald-100'
+                  : 'bg-slate-900/90 border-amber-400/60 text-amber-100'
             }`}
           >
             {t.message}

@@ -23,20 +23,22 @@ export function BalancePopup({ request, selfBalance, onRespond }: BalancePopupPr
   }, [request.expiresAt]);
 
   return (
-    <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-[360px] pixel-panel-gold p-3.5 shadow-2xl">
-      <div className="flex items-center gap-3 mb-3">
-        <div className="bg-[#0a1122] border-2 border-gold/60 p-1 shrink-0">
-          <PlayerSprite avatar={request.fromAvatar} mood="thinking" size={40} />
+    <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-[360px] pixel-panel-gold p-4 shadow-2xl">
+      <div className="flex items-center gap-3 mb-3.5">
+        <div className="w-12 h-12 rounded-full bg-slate-900 border border-amber-400/60 flex items-center justify-center shrink-0 overflow-hidden">
+          <PlayerSprite avatar={request.fromAvatar} mood="thinking" size={44} />
         </div>
-        <div className="min-w-0">
-          <div className="font-pixel text-[10px] text-gold truncate">
-            {request.fromUsername} ASKS:
+        <div className="min-w-0 flex-1">
+          <div className="font-bold text-xs uppercase tracking-wider text-amber-300 truncate">
+            {request.fromUsername} asks
           </div>
-          <div className="font-retro text-lg text-slate-200 leading-tight">
+          <div className="text-sm text-slate-200 leading-snug">
             &quot;Can I see how much money you have?&quot;
           </div>
         </div>
-        <span className="font-pixel text-[10px] text-amber-300 shrink-0">{secondsLeft}s</span>
+        <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold shrink-0">
+          {secondsLeft}s
+        </span>
       </div>
 
       <div className="grid grid-cols-2 gap-2">
@@ -46,9 +48,9 @@ export function BalancePopup({ request, selfBalance, onRespond }: BalancePopupPr
             soundEngine.play('click');
             onRespond(request.requestId, true);
           }}
-          className="pixel-btn py-2 bg-emerald-600 hover:bg-emerald-500 font-pixel text-[9px] text-white"
+          className="pixel-btn py-2.5 bg-gradient-to-b from-emerald-500 to-emerald-700 text-xs font-extrabold text-white"
         >
-          SHOW (€{selfBalance})
+          Show (€{selfBalance})
         </button>
         <button
           type="button"
@@ -56,9 +58,9 @@ export function BalancePopup({ request, selfBalance, onRespond }: BalancePopupPr
             soundEngine.play('click');
             onRespond(request.requestId, false);
           }}
-          className="pixel-btn py-2 bg-slate-700 hover:bg-slate-600 font-pixel text-[9px] text-slate-200"
+          className="pixel-btn py-2.5 bg-slate-700 hover:bg-slate-600 text-xs font-bold text-slate-200"
         >
-          KEEP SECRET
+          Keep Secret
         </button>
       </div>
     </div>

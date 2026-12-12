@@ -4,20 +4,23 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        pixel: ['"Press Start 2P"', 'monospace'],
-        retro: ['"VT323"', 'monospace']
+        // Keep `pixel`/`retro` keys mapped to crisp luxury casino fonts so all components stay consistent
+        display: ['"Cinzel"', 'Georgia', 'serif'],
+        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        pixel: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        retro: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif']
       },
       colors: {
         felt: {
-          DEFAULT: '#0f5132',
-          dark: '#093420',
-          light: '#166f45',
-          edge: '#5c3317'
+          DEFAULT: '#0d5a37',
+          dark: '#06321e',
+          light: '#147a4b',
+          edge: '#472110'
         },
         gold: {
-          DEFAULT: '#f5c542',
-          dark: '#b8860b',
-          light: '#ffe484'
+          DEFAULT: '#eab308',
+          dark: '#a16207',
+          light: '#fef08a'
         }
       }
     }

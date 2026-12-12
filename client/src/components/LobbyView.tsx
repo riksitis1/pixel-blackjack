@@ -59,40 +59,40 @@ export function LobbyView({
   };
 
   return (
-    <div className="h-[100dvh] w-full flex flex-col items-center bg-[radial-gradient(ellipse_at_top,#162642_0%,#090e1a_75%)] p-3 overflow-y-auto">
-      <div className="w-full max-w-[480px] flex flex-col gap-3 pb-4">
+    <div className="h-[100dvh] w-full flex flex-col items-center casino-bg p-3 overflow-y-auto">
+      <div className="w-full max-w-[480px] flex flex-col gap-3 pb-5">
         {/* Top Bar */}
-        <div className="pixel-panel p-3 flex items-center justify-between gap-2">
+        <div className="pixel-panel p-2.5 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => {
               soundEngine.play('click');
               onLeave();
             }}
-            className="pixel-btn px-2.5 py-1.5 bg-slate-800 font-pixel text-[9px] text-slate-200"
+            className="pixel-btn px-3 py-1.5 bg-slate-800 text-xs font-bold text-slate-200"
           >
-            ← LEAVE
+            ← Leave
           </button>
 
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => copyInvite('code')}
-              className="flex items-center gap-1.5 px-2.5 py-1 bg-[#090f1e] border-2 border-gold text-gold font-pixel text-[10px] tracking-widest"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 border border-amber-400/60 text-amber-300 font-bold text-xs tracking-widest"
               title="Tap to copy lobby code"
             >
               <span>{room.code}</span>
-              <span className="font-retro text-xs text-emerald-300 tracking-normal">
-                {copiedMode === 'code' ? 'OK!' : 'CODE'}
+              <span className="text-[10px] font-semibold text-emerald-400 tracking-normal">
+                {copiedMode === 'code' ? 'Copied!' : 'Copy'}
               </span>
             </button>
             <button
               type="button"
               onClick={() => copyInvite('link')}
-              className="pixel-btn px-2 py-1 bg-emerald-700 text-white font-pixel text-[8px]"
+              className="pixel-btn px-3 py-1.5 bg-gradient-to-b from-emerald-500 to-emerald-700 text-white text-xs font-bold"
               title="Copy direct join link for friends"
             >
-              {copiedMode === 'link' ? 'LINKED!' : 'SHARE'}
+              {copiedMode === 'link' ? 'Link Copied!' : 'Share'}
             </button>
           </div>
 
@@ -100,8 +100,8 @@ export function LobbyView({
             <button
               type="button"
               onClick={onToggleMusic}
-              className={`pixel-btn px-2 py-1.5 font-pixel text-[9px] ${
-                musicOn ? 'bg-indigo-700 text-white' : 'bg-slate-800 text-slate-400'
+              className={`pixel-btn px-2.5 py-1.5 text-xs font-bold ${
+                musicOn ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'
               }`}
             >
               ♪
@@ -109,8 +109,8 @@ export function LobbyView({
             <button
               type="button"
               onClick={onToggleSfx}
-              className={`pixel-btn px-2 py-1.5 font-pixel text-[9px] ${
-                sfxOn ? 'bg-teal-700 text-white' : 'bg-slate-800 text-slate-400'
+              className={`pixel-btn px-2.5 py-1.5 text-xs font-bold ${
+                sfxOn ? 'bg-teal-600 text-white' : 'bg-slate-800 text-slate-400'
               }`}
             >
               🔊
@@ -119,12 +119,12 @@ export function LobbyView({
         </div>
 
         {/* Players List */}
-        <div className="pixel-panel-gold p-3.5">
-          <div className="flex items-center justify-between mb-2.5">
-            <h2 className="font-pixel text-[10px] text-gold">
-              TABLE SEATS ({room.players.length}/6)
+        <div className="pixel-panel-gold p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+              Table Seats ({room.players.length}/6)
             </h2>
-            <span className="font-retro text-base text-slate-300">
+            <span className="text-xs font-semibold text-slate-300">
               {isHost ? 'You are Host' : 'Waiting for Host...'}
             </span>
           </div>
@@ -135,18 +135,18 @@ export function LobbyView({
               return (
                 <div
                   key={p.userId}
-                  className={`p-2 bg-[#0b1326] border-2 flex items-center justify-between gap-1.5 ${
-                    isSelf ? 'border-emerald-400' : 'border-slate-700'
+                  className={`p-2 rounded-xl bg-slate-900/85 border flex items-center justify-between gap-1.5 ${
+                    isSelf ? 'border-emerald-400/70' : 'border-slate-700/70'
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <PlayerSprite avatar={p.avatar} mood="idle" size={38} />
+                    <PlayerSprite avatar={p.avatar} mood="idle" size={40} />
                     <div className="min-w-0">
-                      <div className="font-pixel text-[9px] text-white truncate">
+                      <div className="font-bold text-xs text-white truncate">
                         {p.username}
                       </div>
-                      <div className="font-retro text-sm text-gold flex items-center gap-1">
-                        {p.isHost ? '★ HOST' : isSelf ? 'YOU' : 'READY'}
+                      <div className="text-[11px] font-semibold text-amber-300">
+                        {p.isHost ? '★ Host' : isSelf ? 'You' : 'Ready'}
                       </div>
                     </div>
                   </div>
@@ -157,9 +157,9 @@ export function LobbyView({
                         soundEngine.play('click');
                         onKick(p.userId);
                       }}
-                      className="px-1.5 py-1 bg-red-900/90 hover:bg-red-700 border border-red-400 font-pixel text-[8px] text-red-100 shrink-0"
+                      className="px-2 py-1 rounded-lg bg-red-950 hover:bg-red-800 border border-red-500/60 text-[10px] font-bold text-red-200 shrink-0"
                     >
-                      KICK
+                      Kick
                     </button>
                   )}
                 </div>
@@ -169,8 +169,10 @@ export function LobbyView({
         </div>
 
         {/* Avatar Picker */}
-        <div className="pixel-panel p-3.5">
-          <div className="font-pixel text-[9px] text-slate-300 mb-2">CHOOSE YOUR CHARACTER</div>
+        <div className="pixel-panel p-4">
+          <div className="text-xs font-extrabold uppercase tracking-wider text-slate-300 mb-2.5">
+            Choose Your Character
+          </div>
           <div className="grid grid-cols-4 gap-2">
             {AVATAR_PRESETS.map((preset) => {
               const selected = self?.avatar === preset.id;
@@ -182,14 +184,14 @@ export function LobbyView({
                     soundEngine.play('click');
                     onSetAvatar(preset.id);
                   }}
-                  className={`flex flex-col items-center p-1.5 border-2 transition-colors ${
+                  className={`flex flex-col items-center p-2 rounded-xl border transition-all ${
                     selected
-                      ? 'bg-gold/20 border-gold'
-                      : 'bg-[#0b1224] border-slate-700 hover:border-slate-500'
+                      ? 'bg-amber-500/20 border-amber-400 shadow-sm'
+                      : 'bg-slate-900/70 border-slate-700/70 hover:border-slate-500'
                   }`}
                 >
-                  <PlayerSprite avatar={preset.id} mood={selected ? 'cheer_clap' : 'idle'} size={36} />
-                  <span className="font-retro text-xs text-slate-200 mt-0.5 leading-none">
+                  <PlayerSprite avatar={preset.id} mood={selected ? 'cheer_clap' : 'idle'} size={42} />
+                  <span className="text-[11px] font-semibold text-slate-200 mt-1 leading-none">
                     {preset.label}
                   </span>
                 </button>
@@ -199,14 +201,16 @@ export function LobbyView({
         </div>
 
         {/* Game Rules / Settings */}
-        <div className="pixel-panel p-3.5 space-y-3">
-          <div className="font-pixel text-[9px] text-gold">MATCH SETTINGS</div>
+        <div className="pixel-panel p-4 space-y-3.5">
+          <div className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+            Table Rules
+          </div>
 
           {/* Starting Money */}
           <div>
-            <div className="flex justify-between items-center mb-1">
-              <span className="font-retro text-lg text-slate-300">Starting Money</span>
-              <span className="font-pixel text-[11px] text-emerald-300">
+            <div className="flex justify-between items-center mb-1.5">
+              <span className="text-sm font-semibold text-slate-300">Starting Bankroll</span>
+              <span className="text-base font-extrabold text-emerald-400">
                 €{room.settings.startingMoney}
               </span>
             </div>
@@ -222,10 +226,10 @@ export function LobbyView({
                         room.settings.winTarget <= amt ? amt * 4 : room.settings.winTarget;
                       onUpdateSettings({ startingMoney: amt, winTarget: nextTarget });
                     }}
-                    className={`px-2.5 py-1 border-2 font-retro text-base ${
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-bold ${
                       room.settings.startingMoney === amt
-                        ? 'bg-emerald-700 border-emerald-300 text-white'
-                        : 'bg-[#0b1224] border-slate-700 text-slate-300'
+                        ? 'bg-emerald-600 border-emerald-300 text-white'
+                        : 'bg-slate-900 border-slate-700 text-slate-300'
                     }`}
                   >
                     €{amt}
@@ -239,7 +243,7 @@ export function LobbyView({
                       startingMoney: Math.max(100, room.settings.startingMoney - 50)
                     });
                   }}
-                  className="px-2 py-1 bg-slate-800 border-2 border-slate-600 font-pixel text-[9px] text-slate-200"
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-slate-200"
                 >
                   -50
                 </button>
@@ -253,7 +257,7 @@ export function LobbyView({
                       winTarget: Math.max(room.settings.winTarget, nextStart + 100)
                     });
                   }}
-                  className="px-2 py-1 bg-slate-800 border-2 border-slate-600 font-pixel text-[9px] text-emerald-300"
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-emerald-300"
                 >
                   +50
                 </button>
@@ -263,9 +267,9 @@ export function LobbyView({
 
           {/* Win Target */}
           <div>
-            <div className="flex justify-between items-center mb-1">
-              <span className="font-retro text-lg text-slate-300">Goal to Win</span>
-              <span className="font-pixel text-[11px] text-gold">
+            <div className="flex justify-between items-center mb-1.5">
+              <span className="text-sm font-semibold text-slate-300">Goal to Win</span>
+              <span className="text-base font-extrabold text-amber-300">
                 €{room.settings.winTarget}
               </span>
             </div>
@@ -279,10 +283,10 @@ export function LobbyView({
                       soundEngine.play('chip');
                       onUpdateSettings({ winTarget: amt });
                     }}
-                    className={`px-2.5 py-1 border-2 font-retro text-base ${
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-bold ${
                       room.settings.winTarget === amt
-                        ? 'bg-amber-600 border-gold text-white'
-                        : 'bg-[#0b1224] border-slate-700 text-slate-300'
+                        ? 'bg-amber-500 border-yellow-200 text-slate-950'
+                        : 'bg-slate-900 border-slate-700 text-slate-300'
                     }`}
                   >
                     €{amt}
@@ -299,7 +303,7 @@ export function LobbyView({
                       )
                     });
                   }}
-                  className="px-2 py-1 bg-slate-800 border-2 border-slate-600 font-pixel text-[9px] text-slate-200"
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-slate-200"
                 >
                   -250
                 </button>
@@ -311,7 +315,7 @@ export function LobbyView({
                       winTarget: Math.min(100000, room.settings.winTarget + 250)
                     });
                   }}
-                  className="px-2 py-1 bg-slate-800 border-2 border-slate-600 font-pixel text-[9px] text-gold"
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-600 text-xs font-bold text-amber-300"
                 >
                   +250
                 </button>
@@ -321,7 +325,7 @@ export function LobbyView({
         </div>
 
         {startError && (
-          <div className="p-2 bg-red-950 border-2 border-red-500 font-retro text-lg text-red-200">
+          <div className="p-2.5 rounded-xl bg-red-950/90 border border-red-500/70 text-sm text-red-200">
             {startError}
           </div>
         )}
@@ -330,13 +334,13 @@ export function LobbyView({
           <button
             type="button"
             onClick={handleStart}
-            className="pixel-btn w-full py-4 bg-emerald-600 hover:bg-emerald-500 font-pixel text-xs text-white tracking-wider"
+            className="pixel-btn w-full py-4 bg-gradient-to-b from-emerald-500 to-emerald-700 font-extrabold text-sm uppercase tracking-widest text-white"
           >
-            ♠ START BLACKJACK ♠
+            ♠ Deal Cards &amp; Start Game ♠
           </button>
         ) : (
-          <div className="pixel-panel py-3.5 text-center font-pixel text-[10px] text-amber-300">
-            WAITING FOR HOST TO DEAL...
+          <div className="pixel-panel py-3.5 text-center text-sm font-bold text-amber-300">
+            Waiting for the host to start...
           </div>
         )}
       </div>
