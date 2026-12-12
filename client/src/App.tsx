@@ -3,6 +3,8 @@ import type {
   AuthUser,
   AvatarId,
   BalanceRequestPopup,
+  EmoteEvent,
+  EmoteId,
   FloatingEffect,
   LobbySettings,
   LobbySummary,
@@ -37,6 +39,7 @@ export default function App() {
   const [lobbies, setLobbies] = useState<LobbySummary[]>([]);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [effects, setEffects] = useState<FloatingEffect[]>([]);
+  const [emotes, setEmotes] = useState<Record<string, EmoteEvent>>({});
   const [balanceRequest, setBalanceRequest] = useState<BalanceRequestPopup | null>(null);
   const [revealedBalances, setRevealedBalances] = useState<Record<string, RevealedBalance>>({});
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -116,6 +119,19 @@ export default function App() {
       }, 2600);
     };
 
+    const onEmote = (em: EmoteEvent) => {
+      setEmotes((prev) => ({ ...prev, [em.userId]: em }));
+      soundEngine.play('popup');
+      window.setTimeout(() => {
+        setEmotes((prev) => {
+          if (prev[em.userId]?.id !== em.id) return prev;
+          const next = { ...prev };
+          delete next[em.userId];
+          return next;
+        });
+      }, 2450);
+    };
+
     const onSfx = ({ cue }: { cue: Parameters<typeof soundEngine.play>[0] }) => {
       soundEngine.play(cue);
     };
@@ -151,6 +167,7 @@ export default function App() {
     socket.on('room:state', onRoomState);
     socket.on('room:kicked', onKicked);
     socket.on('room:effect', onEffect);
+    socket.on('room:emote', onEmote);
     socket.on('room:sfx', onSfx);
     socket.on('social:money_request', onMoneyRequest);
     socket.on('social:money_revealed', onMoneyRevealed);
@@ -162,6 +179,7 @@ export default function App() {
       socket.off('room:state', onRoomState);
       socket.off('room:kicked', onKicked);
       socket.off('room:effect', onEffect);
+      socket.off('room:emote', onEmote);
       socket.off('room:sfx', onSfx);
       socket.off('social:money_request', onMoneyRequest);
       socket.off('social:money_revealed', onMoneyRevealed);
@@ -316,6 +334,24 @@ export default function App() {
     [pushToast]
   );
 
+  const decideInsurance = useCallback(
+    (take: boolean, roundId: number) => {
+      socket.emit('game:insurance', { take, roundId }, (res) => {
+        if (!res.ok && res.error) pushToast(res.error, 'warn');
+      });
+    },
+    [pushToast]
+  );
+
+  const sendEmote = useCallback(
+    (emote: EmoteId) => {
+      socket.emit('social:emote', { emote }, (res) => {
+        if (!res.ok && res.error) pushToast(res.error, 'warn');
+      });
+    },
+    [pushToast]
+  );
+
   const giveMoney = useCallback(
     (targetUserId: string, amount: number) =>
       new Promise<string | null>((resolve) => {
@@ -389,6 +425,7 @@ export default function App() {
         <TableView
           room={room}
           effects={effects}
+          emotes={emotes}
           revealedBalances={revealedBalances}
           musicOn={musicOn}
           sfxOn={sfxOn}
@@ -398,6 +435,8 @@ export default function App() {
           onSetBet={setBet}
           onLockBet={lockBet}
           onAction={gameAction}
+          onInsurance={decideInsurance}
+          onSendEmote={sendEmote}
           onGiveMoney={giveMoney}
           onAskMoney={askMoney}
           onKick={kickPlayer}

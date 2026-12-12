@@ -2,11 +2,13 @@ import { randomBytes, randomInt } from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
 import {
   AVATAR_PRESETS,
+  EMOTE_LIST,
   type AckResult,
   type AvatarId,
   type BalanceRequestPopup,
   type ClientToServerEvents,
   type DealerState,
+  type EmoteId,
   type FloatingEffect,
   type HandState,
   type LobbySettings,
@@ -24,6 +26,7 @@ import { computeRigChance, Shoe } from '../engine/deck.js';
 import {
   canDoubleDown,
   canSplit,
+  canSurrender,
   computeSettlementMood,
   createHand,
   evaluateHand,
@@ -39,6 +42,7 @@ type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 const MAX_PLAYERS = 6;
 const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const VALID_AVATARS = new Set<string>(AVATAR_PRESETS.map((a) => a.id));
+const VALID_EMOTES = new Set<string>(EMOTE_LIST);
 
 const DEFAULT_SETTINGS: LobbySettings = {
   startingMoney: 500,
@@ -62,6 +66,9 @@ interface RoomPlayer {
   hands: HandState[];
   mood: PlayerMood;
   lastNetDelta: number;
+  winStreak: number;
+  insuranceBet: number;
+  insuranceDecided: boolean;
   bankrollBeforeRound: number;
   consecutiveLosses: number;
   roundRigChance: number;
@@ -252,6 +259,9 @@ export class LobbyManager {
       hands: [],
       mood: 'idle',
       lastNetDelta: 0,
+      winStreak: 0,
+      insuranceBet: 0,
+      insuranceDecided: true,
       bankrollBeforeRound: settings.startingMoney,
       consecutiveLosses: 0,
       roundRigChance: 0
@@ -315,6 +325,9 @@ export class LobbyManager {
       hands: [],
       mood: joiningMidGame && room.phase !== 'BETTING' ? 'spectating' : 'idle',
       lastNetDelta: 0,
+      winStreak: 0,
+      insuranceBet: 0,
+      insuranceDecided: true,
       bankrollBeforeRound: room.settings.startingMoney,
       consecutiveLosses: 0,
       roundRigChance: 0
@@ -427,6 +440,9 @@ export class LobbyManager {
     for (const p of room.players.values()) {
       p.balance = room.settings.startingMoney;
       p.consecutiveLosses = 0;
+      p.winStreak = 0;
+      p.insuranceBet = 0;
+      p.insuranceDecided = true;
       p.lastNetDelta = 0;
       p.hands = [];
       p.isSpectating = false;
@@ -626,7 +642,83 @@ export class LobbyManager {
       return { ok: true };
     }
 
+    if (action === 'surrender') {
+      if (!canSurrender(player.hands, handIndex)) {
+        return { ok: false, error: 'Surrender is only allowed on your first two cards.' };
+      }
+      hand.isSurrendered = true;
+      hand.isStood = true;
+      hand.outcome = 'surrender';
+      player.mood = 'loss_small';
+      this.emitSfxToRoom(room, 'push');
+      this.advanceTurn(room);
+      return { ok: true };
+    }
+
     return { ok: false, error: 'Unknown action.' };
+  }
+
+  decideInsurance(socket: TypedSocket, take: boolean, roundId: number): AckResult {
+    const ctx = this.requireRoom(socket);
+    if (!ctx.ok) return ctx;
+    const { room, player } = ctx;
+
+    if (room.phase !== 'INSURANCE' || room.roundId !== roundId) {
+      return { ok: false, error: 'Insurance window is closed.' };
+    }
+    if (player.insuranceDecided) {
+      return { ok: true };
+    }
+
+    if (take) {
+      const hand = player.hands[0];
+      const cost = hand ? Math.floor(hand.bet / 2) : 0;
+      if (cost < 1 || player.balance < cost) {
+        return { ok: false, error: 'Not enough euros for insurance.' };
+      }
+      player.balance -= cost;
+      player.insuranceBet = cost;
+      this.emitSfxToRoom(room, 'chip');
+    }
+
+    player.insuranceDecided = true;
+    this.broadcastRoomState(room);
+
+    const allDecided = [...room.players.values()].every((p) => p.insuranceDecided);
+    if (allDecided) {
+      this.resolveInsurancePhase(room);
+    }
+    return { ok: true };
+  }
+
+  sendEmote(socket: TypedSocket, emote: EmoteId): AckResult {
+    const ctx = this.requireRoom(socket);
+    if (!ctx.ok) return ctx;
+    const { room, player } = ctx;
+
+    if (!VALID_EMOTES.has(emote)) {
+      return { ok: false, error: 'Unknown emote.' };
+    }
+
+    const rate = this.cooldowns.consume(`emote:${player.userId}`, 2_500);
+    if (!rate.allowed) {
+      return {
+        ok: false,
+        error: `Wait ${Math.ceil(rate.retryAfterMs / 1000)}s before emoting again.`
+      };
+    }
+
+    const event = {
+      id: `em_${randomBytes(4).toString('hex')}`,
+      userId: player.userId,
+      emote
+    };
+    for (const p of room.players.values()) {
+      if (p.socketId) {
+        this.io.to(p.socketId).emit('room:emote', event);
+      }
+    }
+    return { ok: true };
   }
 
   giveMoney(socket: TypedSocket, targetUserId: string, amount: number): AckResult {
@@ -836,6 +928,8 @@ export class LobbyManager {
     for (const p of room.players.values()) {
       p.hands = [];
       p.lastNetDelta = 0;
+      p.insuranceBet = 0;
+      p.insuranceDecided = true;
       p.roundRigChance = 0;
       if (p.balance <= 0) {
         p.isSpectating = true;
@@ -956,6 +1050,17 @@ export class LobbyManager {
     this.broadcastRoomState(room);
 
     room.phaseTimer = setTimeout(() => {
+      // Offer classic Insurance when dealer shows an Ace and at least one player can afford it
+      if (room.dealer.cards[0]?.rank === 'A') {
+        const eligible = activePlayers.filter(
+          (p) => p.hands[0] && Math.floor(p.hands[0].bet / 2) >= 1 && p.balance >= Math.floor(p.hands[0].bet / 2)
+        );
+        if (eligible.length > 0) {
+          this.beginInsurancePhase(room, eligible);
+          return;
+        }
+      }
+
       const fullDealerEval = evaluateHand(room.dealer.cards, false);
       // If dealer has natural blackjack, skip straight to dealer reveal & settlement
       if (fullDealerEval.isBlackjack) {
@@ -964,6 +1069,68 @@ export class LobbyManager {
       }
       this.beginPlayerTurns(room);
     }, 1050);
+  }
+
+  private beginInsurancePhase(room: Room, eligible: RoomPlayer[]): void {
+    this.clearPhaseTimer(room);
+    room.phase = 'INSURANCE';
+    room.dealer.mood = 'peeking';
+    const eligibleIds = new Set(eligible.map((p) => p.userId));
+    for (const p of room.players.values()) {
+      p.insuranceBet = 0;
+      p.insuranceDecided = !eligibleIds.has(p.userId);
+    }
+
+    const durationMs = 10_000;
+    room.phaseDeadlineMs = Date.now() + durationMs;
+    this.emitSfxToRoom(room, 'popup');
+    this.broadcastRoomState(room);
+
+    room.phaseTimer = setTimeout(() => {
+      for (const p of room.players.values()) {
+        p.insuranceDecided = true;
+      }
+      this.resolveInsurancePhase(room);
+    }, durationMs);
+  }
+
+  private resolveInsurancePhase(room: Room): void {
+    this.clearPhaseTimer(room);
+    if (room.phase !== 'INSURANCE') return;
+
+    const fullDealerEval = evaluateHand(room.dealer.cards, false);
+    const insuredPlayers = [...room.players.values()].filter((p) => p.insuranceBet > 0);
+
+    if (fullDealerEval.isBlackjack) {
+      for (const p of insuredPlayers) {
+        const payout = p.insuranceBet * 3; // returns stake + 2:1 win
+        p.balance += payout;
+        this.emitEffectToRoom(room, {
+          id: `fx_${randomBytes(4).toString('hex')}`,
+          targetUserId: p.userId,
+          text: `INSURED +€${p.insuranceBet * 2}`,
+          kind: 'win'
+        });
+      }
+      if (insuredPlayers.length > 0) {
+        this.emitToastToRoom(room, 'Dealer had Blackjack! Insurance paid 2:1.', 'success');
+      }
+      this.beginDealerTurn(room);
+      return;
+    }
+
+    for (const p of insuredPlayers) {
+      this.emitEffectToRoom(room, {
+        id: `fx_${randomBytes(4).toString('hex')}`,
+        targetUserId: p.userId,
+        text: `NO BJ -€${p.insuranceBet}`,
+        kind: 'loss'
+      });
+    }
+    if (insuredPlayers.length > 0) {
+      this.emitToastToRoom(room, 'Dealer checked — no Blackjack!', 'info');
+    }
+    this.beginPlayerTurns(room);
   }
 
   private beginPlayerTurns(room: Room): void {
@@ -1072,7 +1239,7 @@ export class LobbyManager {
     this.broadcastRoomState(room);
 
     const anyLiveHand = [...room.players.values()].some((p) =>
-      p.hands.some((h) => !h.isBust && !h.isBlackjack)
+      p.hands.some((h) => !h.isBust && !h.isBlackjack && !h.isSurrendered)
     );
 
     if (!anyLiveHand || ev.isBlackjack || ev.value >= 17) {
@@ -1147,6 +1314,7 @@ export class LobbyManager {
       p.balance += totalPayout;
       p.lastNetDelta = totalNet;
       p.consecutiveLosses = totalNet < 0 ? p.consecutiveLosses + 1 : 0;
+      p.winStreak = totalNet > 0 ? p.winStreak + 1 : totalNet < 0 ? 0 : p.winStreak;
       p.mood = computeSettlementMood(totalNet, p.bankrollBeforeRound, p.balance, hadBlackjack);
 
       // Floating payout text above each character
@@ -1234,6 +1402,9 @@ export class LobbyManager {
       p.hands = [];
       p.mood = 'idle';
       p.lastNetDelta = 0;
+      p.winStreak = 0;
+      p.insuranceBet = 0;
+      p.insuranceDecided = true;
       p.consecutiveLosses = 0;
     }
     this.broadcastRoomState(room);
@@ -1270,6 +1441,14 @@ export class LobbyManager {
 
     if (room.phase === 'BETTING') {
       this.checkAllBetsLocked(room);
+    }
+
+    if (room.phase === 'INSURANCE') {
+      const allDecided = [...room.players.values()].every((p) => p.insuranceDecided);
+      if (allDecided) {
+        this.resolveInsurancePhase(room);
+        return;
+      }
     }
 
     this.broadcastRoomState(room);
@@ -1325,7 +1504,10 @@ export class LobbyManager {
       pendingBet: p.pendingBet,
       hands: p.hands,
       mood: p.mood,
-      lastNetDelta: p.lastNetDelta
+      lastNetDelta: p.lastNetDelta,
+      winStreak: p.winStreak,
+      insuranceBet: p.insuranceBet,
+      insuranceDecided: p.insuranceDecided
     }));
   }
 

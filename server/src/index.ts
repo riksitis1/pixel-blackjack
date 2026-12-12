@@ -140,6 +140,20 @@ io.on('connection', (socket) => {
     ack?.(res);
   });
 
+  socket.on('game:insurance', (payload, ack) => {
+    const res = lobbyManager.decideInsurance(
+      socket,
+      Boolean(payload?.take),
+      payload?.roundId
+    );
+    ack?.(res);
+  });
+
+  socket.on('social:emote', (payload, ack) => {
+    const res = lobbyManager.sendEmote(socket, payload?.emote);
+    ack?.(res);
+  });
+
   socket.on('social:give_money', (payload, ack) => {
     const res = lobbyManager.giveMoney(socket, payload?.targetUserId ?? '', payload?.amount);
     ack?.(res);

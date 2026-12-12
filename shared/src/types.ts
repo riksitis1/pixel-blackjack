@@ -74,7 +74,8 @@ export type HandOutcome =
   | 'win'
   | 'push'
   | 'lose'
-  | 'bust';
+  | 'bust'
+  | 'surrender';
 
 export interface HandState {
   cards: Card[];
@@ -84,6 +85,7 @@ export interface HandState {
   isStood: boolean;
   isBust: boolean;
   isBlackjack: boolean;
+  isSurrendered: boolean;
   value: number;
   isSoft: boolean;
   outcome: HandOutcome;
@@ -104,10 +106,20 @@ export type RoomPhase =
   | 'LOBBY'
   | 'BETTING'
   | 'DEALING'
+  | 'INSURANCE'
   | 'PLAYER_TURNS'
   | 'DEALER_TURN'
   | 'SETTLEMENT'
   | 'GAME_OVER';
+
+export const EMOTE_LIST = ['😂', '🔥', '💀', '🤑', '👏', '🙏'] as const;
+export type EmoteId = (typeof EMOTE_LIST)[number];
+
+export interface EmoteEvent {
+  id: string;
+  userId: string;
+  emote: EmoteId;
+}
 
 export interface LobbySettings {
   startingMoney: number;
@@ -134,6 +146,9 @@ export interface PublicPlayerState {
   hands: HandState[];
   mood: PlayerMood;
   lastNetDelta: number;
+  winStreak: number;
+  insuranceBet: number;
+  insuranceDecided: boolean;
 }
 
 export interface FloatingEffect {
@@ -202,7 +217,7 @@ export interface RevealedBalance {
   expiresAt: number;
 }
 
-export type PlayerActionType = 'hit' | 'stand' | 'double' | 'split';
+export type PlayerActionType = 'hit' | 'stand' | 'double' | 'split' | 'surrender';
 
 export interface AckResult<T = undefined> {
   ok: boolean;
@@ -255,6 +270,14 @@ export interface ClientToServerEvents {
     payload: { action: PlayerActionType; roundId: number; handIndex: number },
     ack?: (res: AckResult) => void
   ) => void;
+  'game:insurance': (
+    payload: { take: boolean; roundId: number },
+    ack?: (res: AckResult) => void
+  ) => void;
+  'social:emote': (
+    payload: { emote: EmoteId },
+    ack?: (res: AckResult) => void
+  ) => void;
   'social:give_money': (
     payload: { targetUserId: string; amount: number },
     ack?: (res: AckResult) => void
@@ -273,6 +296,7 @@ export interface ServerToClientEvents {
   'room:state': (snapshot: RoomSnapshot) => void;
   'room:kicked': (payload: { reason: string }) => void;
   'room:effect': (effect: FloatingEffect) => void;
+  'room:emote': (emote: EmoteEvent) => void;
   'room:sfx': (payload: {
     cue:
       | 'card'

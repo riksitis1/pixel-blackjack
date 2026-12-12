@@ -9,6 +9,7 @@ import {
 import {
   canDoubleDown,
   canSplit,
+  canSurrender,
   computeSettlementMood,
   createHand,
   evaluateHand,
@@ -81,6 +82,21 @@ describe('Blackjack hand evaluation', () => {
 
     const tenPair = createHand(100, [c('K', 'spades'), c('Q', 'hearts')]);
     expect(canSplit([tenPair], 0, 100)).toBe(true);
+  });
+
+  it('validates surrender and refunds half the bet on settlement', () => {
+    const toughHand = createHand(100, [c('10'), c('6')]);
+    expect(canSurrender([toughHand], 0)).toBe(true);
+    toughHand.isSurrendered = true;
+    toughHand.isStood = true;
+    expect(canSurrender([toughHand], 0)).toBe(false);
+
+    const dealer20 = evaluateHand([c('K'), c('Q')]);
+    expect(settleHand(toughHand, dealer20)).toEqual({
+      outcome: 'surrender',
+      payout: 50,
+      netDelta: -50
+    });
   });
 
   it('selects tiered celebration and loss animations', () => {

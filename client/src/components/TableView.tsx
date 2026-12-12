@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import type {
-  FloatingEffect,
-  HandState,
-  PlayerActionType,
-  RevealedBalance,
-  RoomSnapshot
+import {
+  EMOTE_LIST,
+  type EmoteEvent,
+  type EmoteId,
+  type FloatingEffect,
+  type HandState,
+  type PlayerActionType,
+  type RevealedBalance,
+  type RoomSnapshot
 } from '@pixel-blackjack/shared';
 import { soundEngine } from '../audio/soundEngine';
 import { DealerSprite, PlayerSprite } from './PixelSprite';
@@ -14,6 +17,7 @@ import { PlayingCard } from './PlayingCard';
 interface TableViewProps {
   room: RoomSnapshot;
   effects: FloatingEffect[];
+  emotes: Record<string, EmoteEvent>;
   revealedBalances: Record<string, RevealedBalance>;
   musicOn: boolean;
   sfxOn: boolean;
@@ -23,6 +27,8 @@ interface TableViewProps {
   onSetBet: (amount: number, roundId: number) => void;
   onLockBet: (roundId: number) => void;
   onAction: (action: PlayerActionType, roundId: number, handIndex: number) => void;
+  onInsurance: (take: boolean, roundId: number) => void;
+  onSendEmote: (emote: EmoteId) => void;
   onGiveMoney: (targetUserId: string, amount: number) => Promise<string | null>;
   onAskMoney: (targetUserId: string) => Promise<string | null>;
   onKick: (targetUserId: string) => void;
@@ -59,6 +65,21 @@ function canLocalSplit(hands: HandState[], handIndex: number, balance: number): 
   if (!h || h.cards.length !== 2 || h.isStood || h.isBust) return false;
   if (balance < h.bet) return false;
   return cardRankNumeric(h.cards[0].rank) === cardRankNumeric(h.cards[1].rank);
+}
+
+function canLocalSurrender(hands: HandState[], handIndex: number): boolean {
+  if (hands.length !== 1 || handIndex !== 0) return false;
+  const h = hands[0];
+  return Boolean(
+    h &&
+      h.cards.length === 2 &&
+      !h.isSplit &&
+      !h.isDoubled &&
+      !h.isStood &&
+      !h.isBust &&
+      !h.isBlackjack &&
+      !h.isSurrendered
+  );
 }
 
 function FloatingBanner({ items }: { items: FloatingEffect[] }) {
@@ -100,15 +121,31 @@ function outcomeBadge(hand: HandState): { label: string; cls: string } | null {
   if (hand.outcome === 'lose') {
     return { label: 'LOSE', cls: 'bg-red-700 text-white' };
   }
+  if (hand.outcome === 'surrender' || hand.isSurrendered) {
+    return { label: 'SURRENDER', cls: 'bg-orange-600 text-white' };
+  }
   if (hand.outcome === 'push') {
     return { label: 'PUSH', cls: 'bg-slate-600 text-white' };
   }
   return null;
 }
 
+function EmoteBubble({ emote }: { emote?: EmoteEvent }) {
+  if (!emote) return null;
+  return (
+    <div
+      key={emote.id}
+      className="anim-emote-pop pointer-events-none absolute -top-5 -right-2 z-30 px-2 py-0.5 bg-white text-slate-950 border-2 border-slate-950 rounded-md shadow-[0_3px_0_rgba(0,0,0,0.6)] text-lg leading-none"
+    >
+      {emote.emote}
+    </div>
+  );
+}
+
 export function TableView({
   room,
   effects,
+  emotes,
   revealedBalances,
   musicOn,
   sfxOn,
@@ -118,12 +155,15 @@ export function TableView({
   onSetBet,
   onLockBet,
   onAction,
+  onInsurance,
+  onSendEmote,
   onGiveMoney,
   onAskMoney,
   onKick,
   onReturnToLobby
 }: TableViewProps) {
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
+  const [emoteTrayOpen, setEmoteTrayOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [tableShakeKey, setTableShakeKey] = useState(0);
   const [confettiKey, setConfettiKey] = useState(0);
@@ -170,7 +210,11 @@ export function TableView({
     ? Math.max(0, Math.ceil((room.phaseDeadlineMs - nowMs) / 1000))
     : null;
   const phaseDurationSec =
-    room.phase === 'BETTING' ? room.settings.bettingTimeoutSec : room.settings.turnTimeoutSec;
+    room.phase === 'BETTING'
+      ? room.settings.bettingTimeoutSec
+      : room.phase === 'INSURANCE'
+        ? 10
+        : room.settings.turnTimeoutSec;
   const timerPct =
     room.phaseDeadlineMs && phaseDurationSec > 0
       ? Math.min(100, Math.max(0, ((room.phaseDeadlineMs - nowMs) / (phaseDurationSec * 1000)) * 100))
@@ -222,6 +266,19 @@ export function TableView({
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
+              onClick={() => {
+                soundEngine.play('click');
+                setEmoteTrayOpen((v) => !v);
+              }}
+              className={`pixel-btn px-2 py-1 font-pixel text-[9px] ${
+                emoteTrayOpen ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-white'
+              }`}
+              title="Send Quick Emote"
+            >
+              😊
+            </button>
+            <button
+              type="button"
               onClick={onToggleMusic}
               className={`pixel-btn px-2 py-1 font-pixel text-[8px] ${
                 musicOn ? 'bg-indigo-700 text-white' : 'bg-slate-800 text-slate-400'
@@ -252,6 +309,26 @@ export function TableView({
             </button>
           </div>
         </header>
+
+        {/* Quick Rate-Limited Emote Tray */}
+        {emoteTrayOpen && (
+          <div className="absolute top-12 right-2 z-40 pixel-panel-gold p-1.5 flex items-center gap-1.5 shadow-2xl">
+            {EMOTE_LIST.map((em) => (
+              <button
+                key={em}
+                type="button"
+                onClick={() => {
+                  soundEngine.play('click');
+                  onSendEmote(em);
+                  setEmoteTrayOpen(false);
+                }}
+                className="w-9 h-9 bg-[#0b1326] hover:bg-amber-500/20 border-2 border-slate-600 hover:border-gold flex items-center justify-center text-lg active:scale-90 transition-transform"
+              >
+                {em}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Casino Felt Table Arena */}
         <main
@@ -380,6 +457,17 @@ export function TableView({
                       }`}
                     >
                       <FloatingBanner items={effectsByUser[friend.userId] ?? []} />
+                      <EmoteBubble emote={emotes[friend.userId]} />
+
+                      {/* Hot Win-Streak Flame Badge (3+ wins in a row) */}
+                      {friend.winStreak >= 3 && (
+                        <span
+                          className="anim-flame absolute -top-2.5 -left-1.5 z-20 px-1.5 py-[1px] bg-gradient-to-r from-orange-600 to-amber-500 border border-yellow-200 font-pixel text-[8px] text-white shadow"
+                          title={`${friend.winStreak} wins in a row!`}
+                        >
+                          🔥{friend.winStreak}
+                        </span>
+                      )}
 
                       {/* Temporary Private Revealed Balance Pill */}
                       {activeReveal && (
@@ -503,10 +591,19 @@ export function TableView({
 
               {/* Your Character + Private Wallet HUD */}
               <div
-                className={`flex items-center gap-3 px-3 py-1.5 rounded-lg bg-[#091020]/90 border-2 ${
+                className={`relative flex items-center gap-3 px-3 py-1.5 rounded-lg bg-[#091020]/90 border-2 ${
                   isMyTurn ? 'border-gold anim-turn-ring' : 'border-emerald-400/70'
                 }`}
               >
+                <EmoteBubble emote={emotes[self.userId]} />
+                {self.winStreak >= 3 && (
+                  <span
+                    className="anim-flame absolute -top-2.5 -left-2 z-20 px-1.5 py-[1px] bg-gradient-to-r from-orange-600 to-amber-500 border border-yellow-200 font-pixel text-[8px] text-white shadow"
+                    title={`${self.winStreak} wins in a row!`}
+                  >
+                    🔥{self.winStreak}
+                  </span>
+                )}
                 <PlayerSprite avatar={self.avatar} mood={self.mood} size={48} />
                 <div className="min-w-[140px]">
                   <div className="flex items-center justify-between gap-2">
@@ -620,6 +717,48 @@ export function TableView({
                 DEAL • LOCK BET €{self.pendingBet}
               </button>
             </div>
+          ) : room.phase === 'INSURANCE' && self && !self.insuranceDecided && self.hands[0] ? (
+            /* CLASSIC INSURANCE PROMPT (Dealer shows Ace) */
+            <div className="space-y-2">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-pixel text-[9px] text-gold">
+                    DEALER ACE • INSURANCE? (PAYS 2:1)
+                  </span>
+                  {timerSec !== null && (
+                    <span className="font-pixel text-[10px] text-amber-300">{timerSec}s</span>
+                  )}
+                </div>
+                <div className="w-full h-1 bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gold transition-all duration-200"
+                    style={{ width: `${timerPct}%` }}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('chip');
+                    onInsurance(true, room.roundId);
+                  }}
+                  className="pixel-btn py-3 bg-emerald-600 hover:bg-emerald-500 font-pixel text-[10px] text-white"
+                >
+                  INSURE (€{Math.floor(self.hands[0].bet / 2)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('click');
+                    onInsurance(false, room.roundId);
+                  }}
+                  className="pixel-btn py-3 bg-slate-700 hover:bg-slate-600 font-pixel text-[10px] text-slate-200"
+                >
+                  NO THANKS
+                </button>
+              </div>
+            </div>
           ) : isMyTurn && myActiveHand ? (
             /* PLAYER TURN ACTION CONTROLS */
             <div className="space-y-2">
@@ -694,6 +833,19 @@ export function TableView({
                   SPLIT
                 </button>
               </div>
+
+              {self && canLocalSurrender(self.hands, activeHandIndex) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('click');
+                    onAction('surrender', room.roundId, activeHandIndex);
+                  }}
+                  className="w-full py-1.5 bg-slate-800/90 hover:bg-orange-950 border-2 border-orange-500/60 font-pixel text-[8px] text-orange-300"
+                >
+                  🏳 SURRENDER (GET €{Math.floor(myActiveHand.bet / 2)} BACK)
+                </button>
+              )}
             </div>
           ) : (
             /* STATUS BAR WHEN WAITING / SPECTATING / DEALING */
@@ -709,6 +861,10 @@ export function TableView({
                 </div>
               ) : room.phase === 'DEALING' ? (
                 <div className="font-pixel text-[9px] text-gold">DEALING CARDS...</div>
+              ) : room.phase === 'INSURANCE' ? (
+                <div className="font-pixel text-[9px] text-amber-300">
+                  INSURANCE CHECK {timerSec !== null ? `(${timerSec}s)` : ''}...
+                </div>
               ) : room.phase === 'PLAYER_TURNS' && activeTurnPlayer ? (
                 <div className="font-pixel text-[9px] text-amber-300">
                   {activeTurnPlayer.username.toUpperCase()}&apos;S TURN{' '}

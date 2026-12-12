@@ -53,6 +53,7 @@ export function createHand(bet: number, cards: Card[] = [], isSplit = false): Ha
     isStood: ev.isBlackjack,
     isBust: ev.isBust,
     isBlackjack: ev.isBlackjack,
+    isSurrendered: false,
     value: ev.value,
     isSoft: ev.isSoft,
     outcome: 'pending',
@@ -95,10 +96,34 @@ export function canSplit(
   return cardNumericValue(hand.cards[0].rank) === cardNumericValue(hand.cards[1].rank);
 }
 
+export function canSurrender(hands: HandState[], handIndex: number): boolean {
+  if (hands.length !== 1 || handIndex !== 0) return false;
+  const hand = hands[0];
+  return Boolean(
+    hand &&
+      hand.cards.length === 2 &&
+      !hand.isSplit &&
+      !hand.isDoubled &&
+      !hand.isStood &&
+      !hand.isBust &&
+      !hand.isBlackjack &&
+      !hand.isSurrendered
+  );
+}
+
 export function settleHand(
   hand: HandState,
   dealerEval: HandEval
 ): { outcome: HandOutcome; payout: number; netDelta: number } {
+  if (hand.isSurrendered) {
+    const refund = Math.floor(hand.bet / 2);
+    return {
+      outcome: 'surrender',
+      payout: refund,
+      netDelta: -(hand.bet - refund)
+    };
+  }
+
   const ev = evaluateHand(hand.cards, hand.isSplit);
 
   if (ev.isBust) {
