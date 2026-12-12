@@ -1,0 +1,407 @@
+import { useCallback, useEffect, useState } from 'react';
+import type {
+  AuthUser,
+  AvatarId,
+  BalanceRequestPopup,
+  FloatingEffect,
+  LobbySettings,
+  LobbySummary,
+  PlayerActionType,
+  RevealedBalance,
+  RoomSnapshot
+} from '@pixel-blackjack/shared';
+import { soundEngine } from './audio/soundEngine';
+import { AuthView } from './components/AuthView';
+import { BalancePopup } from './components/BalancePopup';
+import { HomeView } from './components/HomeView';
+import { LobbyView } from './components/LobbyView';
+import { TableView } from './components/TableView';
+import { socket } from './socket';
+
+const TOKEN_STORAGE_KEY = 'pbj_session_token';
+
+interface ToastItem {
+  id: string;
+  message: string;
+  tone: 'info' | 'success' | 'warn';
+}
+
+export default function App() {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [bootstrapping, setBootstrapping] = useState(true);
+  const [lobbies, setLobbies] = useState<LobbySummary[]>([]);
+  const [room, setRoom] = useState<RoomSnapshot | null>(null);
+  const [effects, setEffects] = useState<FloatingEffect[]>([]);
+  const [balanceRequest, setBalanceRequest] = useState<BalanceRequestPopup | null>(null);
+  const [revealedBalances, setRevealedBalances] = useState<Record<string, RevealedBalance>>({});
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const [musicOn, setMusicOn] = useState(() => soundEngine.isMusicEnabled());
+  const [sfxOn, setSfxOn] = useState(() => soundEngine.isSfxEnabled());
+
+  const pushToast = useCallback((message: string, tone: 'info' | 'success' | 'warn' = 'info') => {
+    const id = `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3400);
+  }, []);
+
+  // Unlock Web Audio on first user touch/click anywhere
+  useEffect(() => {
+    const unlock = () => soundEngine.unlock();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    return () => window.removeEventListener('pointerdown', unlock);
+  }, []);
+
+  // Auto-resume saved session & wire Socket.IO listeners
+  useEffect(() => {
+    const tryResume = () => {
+      const savedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+      if (!savedToken) {
+        setBootstrapping(false);
+        return;
+      }
+      socket.emit('auth:resume', { token: savedToken }, (res) => {
+        if (res.ok && res.data) {
+          setUser(res.data);
+        } else {
+          localStorage.removeItem(TOKEN_STORAGE_KEY);
+          setUser(null);
+          setRoom(null);
+        }
+        setBootstrapping(false);
+      });
+    };
+
+    if (socket.connected) {
+      tryResume();
+    } else {
+      socket.once('connect', tryResume);
+    }
+
+    const onReconnect = () => {
+      const savedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+      if (savedToken) {
+        socket.emit('auth:resume', { token: savedToken }, (res) => {
+          if (res.ok && res.data) setUser(res.data);
+        });
+      }
+    };
+
+    const onRoomState = (snapshot: RoomSnapshot) => {
+      setRoom(snapshot);
+    };
+
+    const onKicked = ({ reason }: { reason: string }) => {
+      setRoom(null);
+      setBalanceRequest(null);
+      pushToast(reason, 'warn');
+    };
+
+    const onEffect = (fx: FloatingEffect) => {
+      setEffects((prev) => [...prev, fx]);
+      window.setTimeout(() => {
+        setEffects((prev) => prev.filter((item) => item.id !== fx.id));
+      }, 2600);
+    };
+
+    const onSfx = ({ cue }: { cue: Parameters<typeof soundEngine.play>[0] }) => {
+      soundEngine.play(cue);
+    };
+
+    const onMoneyRequest = (req: BalanceRequestPopup) => {
+      setBalanceRequest(req);
+      const ttl = Math.max(500, req.expiresAt - Date.now());
+      window.setTimeout(() => {
+        setBalanceRequest((cur) => (cur?.requestId === req.requestId ? null : cur));
+      }, ttl);
+    };
+
+    const onMoneyRevealed = (reveal: RevealedBalance) => {
+      setRevealedBalances((prev) => ({ ...prev, [reveal.targetUserId]: reveal }));
+      pushToast(`${reveal.targetUsername} showed their balance: €${reveal.balance}`, 'info');
+      const ttl = Math.max(500, reveal.expiresAt - Date.now());
+      window.setTimeout(() => {
+        setRevealedBalances((prev) => {
+          if (prev[reveal.targetUserId]?.expiresAt !== reveal.expiresAt) return prev;
+          const next = { ...prev };
+          delete next[reveal.targetUserId];
+          return next;
+        });
+      }, ttl);
+    };
+
+    const onToast = ({ message, tone }: { message: string; tone?: 'info' | 'success' | 'warn' }) => {
+      pushToast(message, tone ?? 'info');
+    };
+
+    socket.on('connect', onReconnect);
+    socket.on('room:state', onRoomState);
+    socket.on('room:kicked', onKicked);
+    socket.on('room:effect', onEffect);
+    socket.on('room:sfx', onSfx);
+    socket.on('social:money_request', onMoneyRequest);
+    socket.on('social:money_revealed', onMoneyRevealed);
+    socket.on('social:toast', onToast);
+
+    return () => {
+      socket.off('connect', onReconnect);
+      socket.off('room:state', onRoomState);
+      socket.off('room:kicked', onKicked);
+      socket.off('room:effect', onEffect);
+      socket.off('room:sfx', onSfx);
+      socket.off('social:money_request', onMoneyRequest);
+      socket.off('social:money_revealed', onMoneyRevealed);
+      socket.off('social:toast', onToast);
+    };
+  }, [pushToast]);
+
+  const toggleMusic = useCallback(() => {
+    const next = !musicOn;
+    soundEngine.setMusicEnabled(next);
+    setMusicOn(next);
+  }, [musicOn]);
+
+  const toggleSfx = useCallback(() => {
+    const next = !sfxOn;
+    soundEngine.setSfxEnabled(next);
+    setSfxOn(next);
+  }, [sfxOn]);
+
+  const handleLogin = useCallback(
+    (username: string, password: string, avatar: AvatarId) =>
+      new Promise<string | null>((resolve) => {
+        socket.emit('auth:login', { username, password, avatar }, (res) => {
+          if (res.ok && res.data) {
+            localStorage.setItem(TOKEN_STORAGE_KEY, res.data.token);
+            setUser(res.data);
+            resolve(null);
+          } else {
+            resolve(res.error ?? 'Could not sign in.');
+          }
+        });
+      }),
+    []
+  );
+
+  const handleLogout = useCallback(() => {
+    socket.emit('lobby:leave');
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setRoom(null);
+    setUser(null);
+    setBalanceRequest(null);
+  }, []);
+
+  const refreshLobbies = useCallback(() => {
+    socket.emit('lobby:list', (res) => {
+      if (res.ok && res.data) setLobbies(res.data);
+    });
+  }, []);
+
+  const createLobby = useCallback(
+    () =>
+      new Promise<string | null>((resolve) => {
+        socket.emit('lobby:create', {}, (res) => {
+          resolve(res.ok ? null : res.error ?? 'Failed to create lobby.');
+        });
+      }),
+    []
+  );
+
+  const joinLobby = useCallback(
+    (code: string) =>
+      new Promise<string | null>((resolve) => {
+        socket.emit('lobby:join', { code }, (res) => {
+          resolve(res.ok ? null : res.error ?? 'Failed to join lobby.');
+        });
+      }),
+    []
+  );
+
+  const leaveLobby = useCallback(() => {
+    socket.emit('lobby:leave', () => {
+      setRoom(null);
+      setBalanceRequest(null);
+      refreshLobbies();
+    });
+  }, [refreshLobbies]);
+
+  const updateSettings = useCallback((partial: Partial<LobbySettings>) => {
+    socket.emit('lobby:update_settings', partial, (res) => {
+      if (!res.ok && res.error) pushToast(res.error, 'warn');
+    });
+  }, [pushToast]);
+
+  const setAvatar = useCallback((avatar: AvatarId) => {
+    socket.emit('lobby:set_avatar', { avatar }, (res) => {
+      if (res.ok) {
+        setUser((prev) => (prev ? { ...prev, avatar } : prev));
+      }
+    });
+  }, []);
+
+  const kickPlayer = useCallback(
+    (targetUserId: string) => {
+      socket.emit('lobby:kick', { targetUserId }, (res) => {
+        if (!res.ok && res.error) pushToast(res.error, 'warn');
+      });
+    },
+    [pushToast]
+  );
+
+  const startGame = useCallback(
+    () =>
+      new Promise<string | null>((resolve) => {
+        socket.emit('lobby:start', (res) => {
+          resolve(res.ok ? null : res.error ?? 'Could not start game.');
+        });
+      }),
+    []
+  );
+
+  const returnToLobby = useCallback(() => {
+    socket.emit('lobby:return_to_lobby', (res) => {
+      if (!res.ok && res.error) pushToast(res.error, 'warn');
+    });
+  }, [pushToast]);
+
+  const setBet = useCallback(
+    (amount: number, roundId: number) => {
+      socket.emit('game:set_bet', { amount, roundId }, (res) => {
+        if (!res.ok && res.error) pushToast(res.error, 'warn');
+      });
+    },
+    [pushToast]
+  );
+
+  const lockBet = useCallback(
+    (roundId: number) => {
+      socket.emit('game:lock_bet', { roundId }, (res) => {
+        if (!res.ok && res.error) pushToast(res.error, 'warn');
+      });
+    },
+    [pushToast]
+  );
+
+  const gameAction = useCallback(
+    (action: PlayerActionType, roundId: number, handIndex: number) => {
+      socket.emit('game:action', { action, roundId, handIndex }, (res) => {
+        if (!res.ok && res.error) pushToast(res.error, 'warn');
+      });
+    },
+    [pushToast]
+  );
+
+  const giveMoney = useCallback(
+    (targetUserId: string, amount: number) =>
+      new Promise<string | null>((resolve) => {
+        socket.emit('social:give_money', { targetUserId, amount }, (res) => {
+          resolve(res.ok ? null : res.error ?? 'Could not send money.');
+        });
+      }),
+    []
+  );
+
+  const askMoney = useCallback(
+    (targetUserId: string) =>
+      new Promise<string | null>((resolve) => {
+        socket.emit('social:ask_money', { targetUserId }, (res) => {
+          resolve(res.ok ? null : res.error ?? 'Could not send request.');
+        });
+      }),
+    []
+  );
+
+  const respondMoney = useCallback((requestId: string, allow: boolean) => {
+    setBalanceRequest(null);
+    socket.emit('social:respond_money', { requestId, allow });
+  }, []);
+
+  if (bootstrapping) {
+    return (
+      <div className="h-[100dvh] w-full flex items-center justify-center bg-[#090e1a] font-pixel text-xs text-gold">
+        SHUFFLING DECK...
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {!user ? (
+        <AuthView onLogin={handleLogin} />
+      ) : !room ? (
+        <HomeView
+          user={user}
+          lobbies={lobbies}
+          onRefreshLobbies={refreshLobbies}
+          onCreateLobby={createLobby}
+          onJoinLobby={joinLobby}
+          onLogout={handleLogout}
+          musicOn={musicOn}
+          sfxOn={sfxOn}
+          onToggleMusic={toggleMusic}
+          onToggleSfx={toggleSfx}
+        />
+      ) : room.phase === 'LOBBY' ? (
+        <LobbyView
+          room={room}
+          onUpdateSettings={updateSettings}
+          onSetAvatar={setAvatar}
+          onKick={kickPlayer}
+          onStart={startGame}
+          onLeave={leaveLobby}
+          musicOn={musicOn}
+          sfxOn={sfxOn}
+          onToggleMusic={toggleMusic}
+          onToggleSfx={toggleSfx}
+        />
+      ) : (
+        <TableView
+          room={room}
+          effects={effects}
+          revealedBalances={revealedBalances}
+          musicOn={musicOn}
+          sfxOn={sfxOn}
+          onToggleMusic={toggleMusic}
+          onToggleSfx={toggleSfx}
+          onLeave={leaveLobby}
+          onSetBet={setBet}
+          onLockBet={lockBet}
+          onAction={gameAction}
+          onGiveMoney={giveMoney}
+          onAskMoney={askMoney}
+          onKick={kickPlayer}
+          onReturnToLobby={returnToLobby}
+        />
+      )}
+
+      {/* Incoming Rate-Limited "Show Money?" Popup */}
+      {balanceRequest && room && (
+        <BalancePopup
+          request={balanceRequest}
+          selfBalance={room.selfBalance}
+          onRespond={respondMoney}
+        />
+      )}
+
+      {/* Non-intrusive Pixel Toast Stack */}
+      <div className="pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-1.5 w-[90%] max-w-[380px]">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            className={`px-3 py-1.5 border-2 font-retro text-lg shadow-lg text-center ${
+              t.tone === 'warn'
+                ? 'bg-red-950/95 border-red-400 text-red-100'
+                : t.tone === 'success'
+                  ? 'bg-emerald-950/95 border-emerald-400 text-emerald-100'
+                  : 'bg-slate-900/95 border-gold text-gold-light'
+            }`}
+          >
+            {t.message}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
